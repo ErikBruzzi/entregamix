@@ -93,6 +93,21 @@
   .section-tab.active { color:var(--ink); border-bottom-color:var(--red); }
   .section-panel { display:none; }
   .section-panel.active { display:block; }
+
+  /* ---- Aba "Taxas" (comissão e frete) ---- */
+  .settings-card { border:1px solid var(--line); border-radius:var(--radius); padding:18px; margin-bottom:14px; }
+  .settings-card h3 { margin:0 0 4px; font-size:16px; }
+  .settings-card .hint { font-size:12px; color:var(--ink-soft); margin:0 0 14px; line-height:1.45; }
+  .input-suffix { position:relative; }
+  .input-suffix input { padding-right:46px; }
+  .input-suffix .unit { position:absolute; right:14px; top:50%; transform:translateY(-50%); color:var(--ink-soft); font-size:14px; pointer-events:none; }
+  .input-prefix { position:relative; }
+  .input-prefix input { padding-left:42px; }
+  .input-prefix .unit { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--ink-soft); font-size:14px; pointer-events:none; }
+  .settings-msg { font-size:13px; margin-top:10px; display:none; }
+  .settings-msg.ok { color:var(--green-dark); }
+  .settings-msg.err { color:var(--red-dark); }
+  .example-box { background:var(--surface); border-radius:10px; padding:12px 14px; font-size:13px; line-height:1.5; margin-bottom:14px; }
 </style>
 </head>
 <body>
@@ -130,6 +145,7 @@
       <div class="section-tabs">
         <button class="section-tab active" data-section="saldos">Saldos pendentes</button>
         <button class="section-tab" data-section="historico">Histórico de pagamentos</button>
+        <button class="section-tab" data-section="taxas">Taxas</button>
       </div>
 
       <div class="section-panel active" id="panelSaldos">
@@ -146,6 +162,42 @@
       <div class="section-panel" id="panelHistorico">
         <p style="font-size:13px; color:var(--ink-soft); margin:0 0 14px;">Pagamentos já confirmados. Se marcar algo como pago por engano, use "Desfazer" para devolver o valor ao saldo da conta.</p>
         <div id="historyList"></div>
+      </div>
+
+      <div class="section-panel" id="panelTaxas">
+        <p style="font-size:13px; color:var(--ink-soft); margin:0 0 14px;">Aqui você controla quanto o Mix cobra. A mudança vale para os <strong>pedidos novos</strong>; pedidos já pagos não são alterados.</p>
+
+        <div class="settings-card">
+          <h3>Comissão do Mix</h3>
+          <p class="hint">Sobre o valor da comida (não inclui o frete). O restante vai para o saldo do restaurante.</p>
+          <div class="field">
+            <label>Comissão (%)</label>
+            <div class="input-suffix"><input type="number" id="setCommissionPercent" min="0" max="30" step="0.01" inputmode="decimal" /><span class="unit">%</span></div>
+          </div>
+          <div class="field">
+            <label>Valor fixo por pedido (opcional)</label>
+            <div class="input-prefix"><input type="number" id="setCommissionFixed" min="0" max="20" step="0.01" inputmode="decimal" /><span class="unit">R$</span></div>
+          </div>
+          <div class="example-box" id="commissionExample"></div>
+        </div>
+
+        <div class="settings-card">
+          <h3>Frete</h3>
+          <p class="hint">Calculado como: taxa base + preço por km × distância. O cliente paga e o valor vai para o entregador.</p>
+          <div class="field">
+            <label>Taxa base</label>
+            <div class="input-prefix"><input type="number" id="setDeliveryBaseFee" min="0" max="50" step="0.01" inputmode="decimal" /><span class="unit">R$</span></div>
+          </div>
+          <div class="field">
+            <label>Preço por km</label>
+            <div class="input-prefix"><input type="number" id="setDeliveryPricePerKm" min="0" max="20" step="0.01" inputmode="decimal" /><span class="unit">R$</span></div>
+          </div>
+          <div class="example-box" id="deliveryExample"></div>
+        </div>
+
+        <button class="primary-btn green" id="saveSettingsBtn" type="button">Salvar taxas</button>
+        <p class="settings-msg" id="settingsMsg"></p>
+        <p style="font-size:12px; color:var(--ink-soft); margin-top:12px;" id="settingsUpdatedAt"></p>
       </div>
 
       <button class="secondary-btn" id="refreshBtn" style="margin-top:10px;">Atualizar lista</button>

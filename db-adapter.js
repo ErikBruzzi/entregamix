@@ -101,6 +101,8 @@
 
     Admin (só funciona pra conta com profiles.is_admin = true):
     - getAdminData()                                   -> { items, history }
+    - getPlatformSettings()                            -> { commissionPercent, commissionFixed, deliveryBaseFee, deliveryPricePerKm, updatedAt }  (só admin)
+    - updatePlatformSettings(settings)                 -> mesmos campos, já salvos (só admin)
       items:   [{ type, id, name, balance, pixKey, pixKeyType, pixOwnerDocument, pendingPayout }]
                Lista todo mundo (restaurantes e entregadores) com saldo e chave PIX.
       history: [{ id, type, recipientId, name, amount, status, createdAt }]
@@ -472,6 +474,35 @@
             createdAt: h.createdAt,
           })),
         };
+      },
+
+      // Taxas da plataforma (comissão e frete). Só funciona para conta admin; a função valida os limites.
+      async getPlatformSettings() {
+        const session = await this.getSession();
+        const token = session ? session.accessToken : config.SUPABASE_ANON_KEY;
+        const res = await fetch(config.SUPABASE_URL + "/functions/v1/admin-settings", {
+          headers: { apikey: config.SUPABASE_ANON_KEY, Authorization: "Bearer " + token },
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Não foi possível carregar as taxas.");
+        return data.settings;
+      },
+
+      async updatePlatformSettings(settings) {
+        const session = await this.getSession();
+        const token = session ? session.accessToken : config.SUPABASE_ANON_KEY;
+        const res = await fetch(config.SUPABASE_URL + "/functions/v1/admin-settings", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: config.SUPABASE_ANON_KEY,
+            Authorization: "Bearer " + token,
+          },
+          body: JSON.stringify(settings),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Não foi possível salvar as taxas.");
+        return data.settings;
       },
 
       async settlePayout(type, id) {
@@ -936,6 +967,7 @@
       ],
     };
     const demoCategories = {};
+    const demoSettings = { commissionPercent: 7, commissionFixed: 0, deliveryBaseFee: 5, deliveryPricePerKm: 1.5, updatedAt: null };
     let currentUser = null;
     let profile = null;
     const orders = [];
@@ -1050,7 +1082,7 @@
         order.paymentStatus = "pago";
         const r = demoRestaurants.find((r) => r.id === orderData.restaurantId);
         if (r) {
-          const commissionPercent = 11; // 10% comissão + 1% taxa de pagamento online
+          const commissionPercent = 7; // só no modo demonstração; no app real vale o valor da tabela platform_settings
           const commission = (orderData.foodSubtotal || 0) * (commissionPercent / 100);
           r.balance = (r.balance || 0) + Math.max(0, (orderData.foodSubtotal || 0) - commission);
         }
@@ -1082,6 +1114,14 @@
 
       async getReceipt(_orderId) {
         return null; // sem comprovantes persistidos no modo demonstração
+      },
+
+      async getPlatformSettings() {
+        return { ...demoSettings };
+      },
+      async updatePlatformSettings(settings) {
+        Object.assign(demoSettings, settings, { updatedAt: new Date().toISOString() });
+        return { ...demoSettings };
       },
 
       async getAdminData() {

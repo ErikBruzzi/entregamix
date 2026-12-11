@@ -192,9 +192,76 @@
       document.querySelectorAll(".section-tab").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(".section-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
-      const panel = btn.dataset.section === "historico" ? $("panelHistorico") : $("panelSaldos");
-      panel.classList.add("active");
+      const panels = { saldos: "panelSaldos", historico: "panelHistorico", taxas: "panelTaxas" };
+      $(panels[btn.dataset.section] || "panelSaldos").classList.add("active");
+      if (btn.dataset.section === "taxas") loadSettings();
     });
+  });
+
+  /* ---------------- TAXAS (comissão e frete) ---------------- */
+  const money = (n) => "R$ " + Number(n || 0).toFixed(2).replace(".", ",");
+  const settingFields = {
+    commissionPercent: "setCommissionPercent",
+    commissionFixed: "setCommissionFixed",
+    deliveryBaseFee: "setDeliveryBaseFee",
+    deliveryPricePerKm: "setDeliveryPricePerKm",
+  };
+
+  function showSettingsMsg(text, ok) {
+    const box = $("settingsMsg");
+    box.textContent = text;
+    box.className = "settings-msg " + (ok ? "ok" : "err");
+    box.style.display = "block";
+  }
+
+  // Mostra um exemplo em reais para ficar claro o efeito dos números digitados.
+  function updateExamples() {
+    const pct = Number($("setCommissionPercent").value) || 0;
+    const fixed = Number($("setCommissionFixed").value) || 0;
+    const base = Number($("setDeliveryBaseFee").value) || 0;
+    const perKm = Number($("setDeliveryPricePerKm").value) || 0;
+    const mix = 100 * (pct / 100) + fixed;
+    $("commissionExample").innerHTML =
+      "Exemplo: num pedido de <strong>R$ 100,00</strong> em comida, o Mix fica com <strong>" + money(mix) +
+      "</strong> e o restaurante recebe <strong>" + money(Math.max(0, 100 - mix)) + "</strong>.";
+    $("deliveryExample").innerHTML =
+      "Exemplo: uma entrega de <strong>3 km</strong> custa <strong>" + money(base + perKm * 3) + "</strong> de frete.";
+  }
+  Object.values(settingFields).forEach((id) => $(id).addEventListener("input", updateExamples));
+
+  async function loadSettings() {
+    $("settingsMsg").style.display = "none";
+    try {
+      const st = await window.DB.getPlatformSettings();
+      for (const [key, id] of Object.entries(settingFields)) $(id).value = st[key];
+      $("settingsUpdatedAt").textContent = st.updatedAt
+        ? "Última alteração: " + new Date(st.updatedAt).toLocaleString("pt-BR")
+        : "";
+      updateExamples();
+    } catch (err) {
+      showSettingsMsg((err && err.message) || "Não foi possível carregar as taxas.", false);
+    }
+  }
+
+  $("saveSettingsBtn").addEventListener("click", async () => {
+    const payload = {};
+    for (const [key, id] of Object.entries(settingFields)) payload[key] = $(id).value;
+    const pct = Number(payload.commissionPercent);
+    // Confirmação extra: evita salvar sem querer uma comissão muito diferente da atual.
+    if (!confirm("Salvar as novas taxas? Comissão: " + pct + "% · Frete: " + money(payload.deliveryBaseFee) + " + " + money(payload.deliveryPricePerKm) + "/km.\n\nVale para os pedidos novos.")) return;
+    const btn = $("saveSettingsBtn");
+    btn.disabled = true;
+    try {
+      const st = await window.DB.updatePlatformSettings(payload);
+      for (const [key, id] of Object.entries(settingFields)) $(id).value = st[key];
+      $("settingsUpdatedAt").textContent = "Última alteração: " + new Date(st.updatedAt).toLocaleString("pt-BR");
+      updateExamples();
+      showSettingsMsg("Taxas salvas! Já valem para os próximos pedidos.", true);
+    } catch (err) {
+      showSettingsMsg((err && err.message) || "Não foi possível salvar.", false);
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   $("refreshBtn").addEventListener("click", loadData);
