@@ -4,6 +4,7 @@
   let profile = null;
   let gateMode = "signin";
   let pollTimer = null;
+  let availableTimer = null;
 
   /* ---------------- LOGIN / CADASTRO ---------------- */
   function updateGateUI() {
@@ -12,14 +13,16 @@
     $("gateFieldName").style.display = gateMode === "signup" ? "block" : "none";
     $("gateFieldPhone").style.display = gateMode === "signup" ? "block" : "none";
     $("gateSwitchText").textContent = gateMode === "signin" ? "Ainda não tem conta de entregador?" : "Já tem uma conta?";
-    $("gateSwitchLink").textContent = gateMode === "signin" ? "Criar conta" : "Entrar";
+    if ($("gateSwitchLink")) $("gateSwitchLink").textContent = gateMode === "signin" ? "Criar conta" : "Entrar"; // o link pode não existir na página
     $("gateError").style.display = "none";
   }
-  $("gateSwitchLink").addEventListener("click", (e) => {
-    e.preventDefault();
-    gateMode = gateMode === "signin" ? "signup" : "signin";
-    updateGateUI();
-  });
+  if ($("gateSwitchLink")) {
+    $("gateSwitchLink").addEventListener("click", (e) => {
+      e.preventDefault();
+      gateMode = gateMode === "signin" ? "signup" : "signin";
+      updateGateUI();
+    });
+  }
 
   $("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -63,6 +66,7 @@
   $("logoutBtn").addEventListener("click", async () => {
     await window.DB.signOut();
     clearInterval(pollTimer);
+    clearInterval(availableTimer);
     location.reload();
   });
 
@@ -73,21 +77,42 @@
       document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
       $("panel-" + btn.dataset.tab).classList.add("active");
-      if (btn.dataset.tab === "available") loadAvailable();
+      if (btn.dataset.tab === "available") loadAvailable(true);
       if (btn.dataset.tab === "mine") loadMine();
       if (btn.dataset.tab === "account") loadBalance();
     });
   });
 
   /* ---------------- ENTREGAS DISPONÍVEIS ---------------- */
-  async function loadAvailable() {
+  // Atualização automática da lista de corridas: a cada AVAILABLE_REFRESH_MS (5 s) enquanto a
+  // aba "Disponíveis" está aberta e a tela visível. Só essa lista é atualizada — a página não recarrega.
+  const AVAILABLE_REFRESH_MS = 5000;
+  let availableLoading = false; // evita pedidos sobrepostos se a internet estiver lenta
+  let availableSignature = null; // "foto" da última lista desenhada: só redesenha quando algo muda
+
+  async function loadAvailable(force) {
     if (!profile.city) {
       $("availableList").innerHTML =
         '<div class="empty-state">Defina sua cidade de atuação na aba "Conta" para começar a ver corridas disponíveis.</div>';
+      availableSignature = null;
       return;
     }
-    const list = await window.DB.getAvailableDeliveries();
-    renderAvailable(list);
+    if (availableLoading) return;
+    availableLoading = true;
+    try {
+      const list = await window.DB.getAvailableDeliveries();
+      const signature = JSON.stringify(list);
+      // Se nada mudou, não mexe na tela (assim o botão "Aceitar corrida" não some no meio de um toque).
+      if (force || signature !== availableSignature) {
+        availableSignature = signature;
+        renderAvailable(list);
+      }
+    } catch (err) {
+      // Falha momentânea (internet, etc.): mantém a lista atual e tenta de novo no próximo ciclo.
+      console.warn("Não foi possível atualizar as corridas:", err);
+    } finally {
+      availableLoading = false;
+    }
   }
 
   function renderAvailable(deliveries) {
@@ -400,10 +425,24 @@
     loadBalance();
     loadAvailable();
     loadMine();
-    pollTimer = setInterval(() => {
+    // Corridas disponíveis: atualiza sozinho a cada 5 s (só com a aba aberta e a tela visível).
+    availableTimer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       if ($("panel-available").classList.contains("active")) loadAvailable();
+    }, AVAILABLE_REFRESH_MS);
+    // Minhas entregas: continua a cada 15 s.
+    pollTimer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       if ($("panel-mine").classList.contains("active")) loadMine();
     }, 15000);
+    // Ao voltar para o app (trocar de aba, desbloquear o celular, voltar a ter internet), atualiza na hora.
+    const refreshNow = () => {
+      if (document.visibilityState !== "visible") return;
+      if ($("panel-available").classList.contains("active")) loadAvailable();
+      if ($("panel-mine").classList.contains("active")) loadMine();
+    };
+    document.addEventListener("visibilitychange", refreshNow);
+    window.addEventListener("online", refreshNow);
   }
 
   async function init() {
